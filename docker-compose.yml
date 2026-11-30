@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: syncboard
+      POSTGRES_USER: syncboard
+      POSTGRES_PASSWORD: syncboard
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U syncboard -d syncboard"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly no
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend-1:
+    build: ./backend
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/syncboard
+      DB_USERNAME: syncboard
+      DB_PASSWORD: syncboard
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: local-development-secret-local-development-secret
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  backend-2:
+    build: ./backend
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/syncboard
+      DB_USERNAME: syncboard
+      DB_PASSWORD: syncboard
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: local-development-secret-local-development-secret
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - backend-1
+      - backend-2
+
+volumes:
+  postgres_data:
